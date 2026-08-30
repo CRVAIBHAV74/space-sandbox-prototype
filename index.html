@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Aegis Galaxy — Pulsars & Moons</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#f4f7fb; --dim:rgba(244,247,251,.45); --line:rgba(244,247,251,.18); --accent:#8fd8ff; --accent-glow:rgba(143,216,255,.35); --danger:#ff4757; --danger-glow:rgba(255,71,87,.4); --bg:#020307; }
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  html, body{ height:100%; overflow:hidden; background:var(--bg); overscroll-behavior:none; }
+  body{ position:fixed; inset:0; touch-action:none; user-select:none; -webkit-user-select:none; font-family:'IBM Plex Mono', monospace; color:var(--ink); }
+  canvas#engineView{ position:fixed; inset:0; display:block; }
+  
+  #telemetry{ position:fixed; z-index:10; top:calc(14px + env(safe-area-inset-top)); left:16px; pointer-events:none; }
+  .hud-title{ font-family:'Chakra Petch', sans-serif; font-weight:700; font-size:11px; letter-spacing:.18em; color:var(--accent); text-shadow:0 0 12px var(--accent-glow); }
+  .hud-row{ margin-top:4px; font-size:10.5px; color:var(--dim); }
+  .hud-row span{ color:#ffffff; font-weight:600; }
+  .hud-row span.warn{ color:var(--danger); text-shadow:0 0 8px var(--danger-glow); }
+  
+  .controls-layer{ position:fixed; z-index:20; inset:0; pointer-events:none; }
+  .ctl-group{ position:absolute; pointer-events:auto; }
+  #ctlSteer{ left:16px; bottom:calc(18px + env(safe-area-inset-bottom)); display:flex; gap:12px; }
+  #ctlThrust{ right:16px; bottom:calc(18px + env(safe-area-inset-bottom)); }
+  .touch-btn{ border:1px solid var(--line); background:rgba(255,255,255,.035); color:var(--ink); font-family:'Chakra Petch', sans-serif; display:flex; flex-direction:column; align-items:center; justify-content:center; transition:transform .05s, background .08s; }
+  .touch-btn .btn-txt{ font-size:9px; font-weight:700; letter-spacing:1.2px; text-align:center; }
+  .touch-btn.rot{ width:68px; height:70px; border-radius:14px; }
+  .touch-btn.thrust{ width:110px; height:110px; border-radius:50%; }
+  .touch-btn.active{ background:rgba(143,216,255,.16); border-color:var(--accent); transform:scale(.94); box-shadow:0 0 20px var(--accent-glow); color:#fff; }
+
+  #devToggle{ position:fixed; top:calc(14px + env(safe-area-inset-top)); right:16px; z-index:50; background:rgba(255,71,87,.15); border:1px solid var(--danger); color:#fff; font-family:'Chakra Petch', sans-serif; font-size:10px; font-weight:700; padding:6px 12px; border-radius:4px; cursor:pointer; }
+  #devMenu{ position:fixed; top:calc(45px + env(safe-area-inset-top)); right:16px; z-index:50; display:flex; flex-direction:column; gap:6px; max-height:70vh; overflow-y:auto; padding-right:4px; opacity:0; pointer-events:none; transition:opacity .2s; }
+  #devMenu::-webkit-scrollbar{ width:4px; }
+  #devMenu::-webkit-scrollbar-thumb{ background:var(--accent); border-radius:4px; }
+  #devMenu.open{ opacity:1; pointer-events:auto; }
+  .tp-btn{ background:rgba(2,3,7,.95); border:1px solid var(--accent); color:var(--accent); font-family:'Chakra Petch', sans-serif; font-size:10px; font-weight:600; padding:8px 16px; text-align:right; cursor:pointer; border-radius:4px; white-space:nowrap; }
+  .tp-btn:active{ background:var(--accent); color:#000; }
+  .tp-header{ font-size:9px; color:#fff; text-align:right; margin-top:6px; opacity:.6; font-family:'IBM Plex Mono'; }
+  .zoom-row{ display:flex; gap:4px; }
+  .zoom-row .tp-btn{ flex:1; text-align:center; }
+</style>
+</head>
+<body>
+<canvas id="engineView"></canvas>
+
+<div id="telemetry">
+  <div class="hud-title">SYSTEM: ORBITAL HIERARCHY</div>
+  <div class="hud-row">PHYSICS: <span id="tPhysics">120.0 Hz</span></div>
+  <div class="hud-row">RENDER: <span id="tFps">0</span> FPS</div>
+  <div class="hud-row">POS (X,Y): <span id="tPos">8000, 7500</span></div>
+  <div class="hud-row">VELOCITY: <span id="tVel">0.00</span> km/s</div>
+  <div class="hud-row">NET G-FORCE: <span id="tGrav">0.00</span> G</div>
+  <div class="hud-row">CAMERA ZOOM: <span id="tZoom">1.00</span>x</div>
+</div>
+
+<button id="devToggle">MASTER CHEATS</button>
+<div id="devMenu">
+  <div class="tp-header">-- CAMERA CONTROLS --</div>
+  <div class="zoom-row">
+    <button class="tp-btn" id="btnZoomOut">- OUT</button>
+    <button class="tp-btn" id="btnZoomReset">1X</button>
+    <button class="tp-btn" id="btnZoomIn">+ IN</button>
+  </div>
+  <div class="tp-header">-- GALACTIC CORE --</div>
+  <button class="tp-btn" data-x="600" data-y="0">SUPERMASSIVE BLACK HOLE</button>
+  <button class="tp-btn" data-x="12000" data-y="-5000">PULSAR (Neutron Star)</button>
+  <div class="tp-header">-- YOUNG SYSTEM --</div>
+  <button class="tp-btn" data-x="8000" data-y="7300">SOL (Yellow Dwarf)</button>
+  <button class="tp-btn" data-x="8500" data-y="8000">VENUS (0 Moons)</button>
+  <button class="tp-btn" data-x="8000" data-y="8800">EARTH (1 Moon)</button>
+  <button class="tp-btn" data-x="9200" data-y="8500">JUPITER (Gas Giant, 3 Moons)</button>
+  <button class="tp-btn" data-x="6500" data-y="8000">SATURN (Ringed, 2 Moons)</button>
+  <div class="tp-header">-- DYING SYSTEM --</div>
+  <button class="tp-btn" data-x="-8000" data-y="-7100">RED GIANT</button>
+  <button class="tp-btn" data-x="-7000" data-y="-8000">SHATTERED PLANET (Collision)</button>
+</div>
+
+<div class="controls-layer">
+  <div class="ctl-group" id="ctlSteer">
+    <button class="touch-btn rot" id="btnLeft"><span class="btn-txt">STEER<br>LEFT</span></button>
+    <button class="touch-btn rot" id="btnRight"><span class="btn-txt">STEER<br>RIGHT</span></button>
+  </div>
+  <div class="ctl-group" id="ctlThrust">
+    <button class="touch-btn thrust" id="btnThrust"><span class="btn-txt">THRUST</span></button>
+  </div>
+</div>
+
+<script>
+'use strict';
+const MathUtils = { rand: (a,b)=>a+Math.random()*(b-a), mod: (n,m)=>((n%m)+m)%m };
+const InputHandler = (() => {
+  const state = { left:false, right:false, thrust:false };
+  function bindTouch(id, key) {
+    const el = document.getElementById(id);
+    if(!el) return;
+    const setIn = (v, e) => { e.preventDefault(); state[key] = v; el.classList.toggle('active', v); };
+    el.addEventListener('pointerdown', e => setIn(true, e)); el.addEventListener('pointerup', e => setIn(false, e));
+    el.addEventListener('pointercancel', e => setIn(false, e)); el.addEventListener('pointerout', e => { if(state[key]) setIn(false, e); });
+  }
+  function init() { bindTouch('btnLeft', 'left'); bindTouch('btnRight', 'right'); bindTouch('btnThrust', 'thrust'); }
+  return { init, state };
+})();
+
+// Hierarchical Universe Structure
+const Universe = {
+  stars: [
+    { type:'BLACK_HOLE', x:0, y:0, r:80, mass:15000000 },
+    { type:'PULSAR', x:12000, y:-5000, r:40, mass:8000000, rotSpeed:15 },
+    { type:'STAR', x:8000, y:8000, r:250, mass:1500000, col1:'rgba(255, 224, 102, 1)', col2:'rgba(255, 204, 0, 0.5)' },
+    { type:'STAR', x:-8000, y:-8000, r:600, mass:5000000, col1:'rgba(255, 87, 51, 1)', col2:'rgba(199, 0, 57, 0.4)' }
+  ],
+  planets: [
+    // Young System
+    { name:'VENUS', x:8650, y:8000, r:80, mass:250000, col:'#e67e22', glow:'rgba(230,126,34,.2)', hasRing:false, moons:[] },
+    { name:'EARTH', x:8000, y:8950, r:90, mass:300000, col:'#2ecc71', glow:'rgba(46,204,113,.2)', hasRing:false, moons:[
+      { name:'Luna', r:20, mass:50000, dist:180, speed:1.5, angle:0, col:'#bdc3c7' }
+    ]},
+    { name:'JUPITER', x:9400, y:8500, r:160, mass:800000, col:'#d35400', glow:'rgba(211,84,0,.2)', hasRing:false, moons:[
+      { name:'Io', r:18, mass:40000, dist:260, speed:2.5, angle:0, col:'#f1c40f' },
+      { name:'Europa', r:22, mass:45000, dist:350, speed:1.8, angle:2, col:'#ecf0f1' },
+      { name:'Ganymede', r:30, mass:60000, dist:480, speed:1.2, angle:4, col:'#95a5a6' }
+    ]},
+    { name:'SATURN', x:6200, y:8000, r:130, mass:600000, col:'#f39c12', glow:'rgba(243,156,18,.2)', hasRing:true, ringRadX:350, ringRadY:80, ringAngle:Math.PI/6, moons:[
+      { name:'Titan', r:35, mass:70000, dist:450, speed:1.0, angle:1, col:'#e67e22' },
+      { name:'Enceladus', r:15, mass:30000, dist:550, speed:0.8, angle:3, col:'#ecf0f1' }
+    ]},
+    // Dying System
+    { name:'SHATTERED CORE', x:-6800, y:-8000, r:100, mass:200000, col:'#c0392b', glow:'rgba(192,57,43,.3)', hasRing:false, isShattered:true, moons:[] }
+  ]
+};
+
+const PhysicsEngine = (() => {
+  const ship = { x:8000, y:7300, vx:0, vy:0, angle:Math.PI, rotSpeed:0, angularAccel:14.0, linearAccel:320.0, maxSpeed:1200.0, friction:0.9992, r:12 };
+  let netGForce = 0; let damageFlash = 0; let isDead = false;
+
+  function update(dt) {
+    if(isDead) return;
+    const input = InputHandler.state;
+    const targetRot = (input.right ? 3.4 : 0) - (input.left ? 3.4 : 0);
+    ship.rotSpeed += (targetRot - ship.rotSpeed) * Math.min(1.0, dt * ship.angularAccel);
+    ship.angle += ship.rotSpeed * dt;
+    if (input.thrust) {
+      ship.vx += Math.cos(ship.angle) * ship.linearAccel * dt;
+      ship.vy += Math.sin(ship.angle) * ship.linearAccel * dt;
+    }
+
+    netGForce = 0;
+    
+    // Process Stars (Black Hole, Pulsar, Normal Stars)
+    for (let star of Universe.stars) {
+      const dx = star.x - ship.x; const dy = star.y - ship.y;
+      const distSq = (dx*dx)+(dy*dy); const dist = Math.sqrt(distSq);
+      if(dist > star.r) {
+        const acc = star.mass/distSq;
+        if(acc > netGForce) netGForce = acc;
+        ship.vx += (dx/dist)*acc*dt; ship.vy += (dy/dist)*acc*dt;
+      } else killShip();
+    }
+
+    // Process Planets & Dynamic Moons
+    for (let p of Universe.planets) {
+      // Planet Gravity
+      let dx = p.x - ship.x; let dy = p.y - ship.y;
+      let distSq = (dx*dx)+(dy*dy); let dist = Math.sqrt(distSq);
+      if(dist > p.r) {
+        let acc = p.mass/distSq;
+        if(acc > netGForce) netGForce = acc;
+        ship.vx += (dx/dist)*acc*dt; ship.vy += (dy/dist)*acc*dt;
+      } else killShip();
+
+      // Update & Process Moons Gravity
+      for (let m of p.moons) {
+        m.angle += m.speed * dt * 0.5;
+        m.absX = p.x + Math.cos(m.angle) * m.dist;
+        m.absY = p.y + Math.sin(m.angle) * m.dist;
+        let mdx = m.absX - ship.x; let mdy = m.absY - ship.y;
+        let mdistSq = (mdx*mdx)+(mdy*mdy); let mdist = Math.sqrt(mdistSq);
+        if(mdist > m.r) {
+          let macc = m.mass/mdistSq;
+          ship.vx += (mdx/mdist)*macc*dt; ship.vy += (mdy/mdist)*macc*dt;
+        } else killShip();
+      }
+    }
+
+    ship.vx *= Math.pow(ship.friction, dt*120); ship.vy *= Math.pow(ship.friction, dt*120);
+    const speed = Math.hypot(ship.vx, ship.vy);
+    if(speed > ship.maxSpeed) { ship.vx *= ship.maxSpeed/speed; ship.vy *= ship.maxSpeed/speed; }
+    ship.x += ship.vx*dt; ship.y += ship.vy*dt;
+  }
+  
+  function killShip() {
+    netGForce = 99.99; ship.vx = 0; ship.vy = 0; damageFlash = 1.0; isDead = true;
+    setTimeout(() => { ship.x = 8000; ship.y = 7300; isDead = false; }, 800);
+  }
+
+  return { update, ship, getGForce: ()=>netGForce, getFlash: ()=>{ let f=damageFlash; damageFlash=Math.max(0,damageFlash-0.03); return f; }, isDead: ()=>isDead };
+})();
+
+const WorldRenderer = (() => {
+  const canvas = document.getElementById('engineView'); const ctx = canvas.getContext('2d');
+  let W = 0, H = 0, DPR = 1; const GRID_SIZE = 1000; let time = 0; let currentZoom = 1.0;
+  function resize() { W=window.innerWidth; H=window.innerHeight; DPR=Math.min(window.devicePixelRatio||1, 2); canvas.width=Math.round(W*DPR); canvas.height=Math.round(H*DPR); canvas.style.width=W+'px'; canvas.style.height=H+'px'; }
+  function setZoom(val) { currentZoom = Math.max(0.05, Math.min(val, 4.0)); } function getZoom() { return currentZoom; }
+
+  function render(ship, dt) {
+    time += dt; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = '#020307'; ctx.fillRect(0, 0, W, H);
+    ctx.save(); ctx.translate(W/2, H/2); ctx.scale(currentZoom, currentZoom); ctx.translate(-ship.x, -ship.y);
+
+    const viewW = W/currentZoom; const viewH = H/currentZoom;
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+    const sX = Math.floor((ship.x-viewW)/GRID_SIZE)*GRID_SIZE, eX = Math.ceil((ship.x+viewW)/GRID_SIZE)*GRID_SIZE;
+    const sY = Math.floor((ship.y-viewH)/GRID_SIZE)*GRID_SIZE, eY = Math.ceil((ship.y+viewH)/GRID_SIZE)*GRID_SIZE;
+    ctx.beginPath();
+    for(let x=sX; x<=eX; x+=GRID_SIZE){ ctx.moveTo(x,sY); ctx.lineTo(x,eY); }
+    for(let y=sY; y<=eY; y+=GRID_SIZE){ ctx.moveTo(sX,y); ctx.lineTo(eX,y); }
+    ctx.stroke();
+
+    // Render Stars
+    for (let star of Universe.stars) {
+      if(star.type === 'BLACK_HOLE') {
+        const grd = ctx.createRadialGradient(star.x, star.y, star.r, star.x, star.y, 400);
+        grd.addColorStop(0, 'rgba(255,71,87,0.4)'); grd.addColorStop(1, 'transparent');
+        ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(star.x, star.y, 400, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.shadowColor = '#8fd8ff'; ctx.shadowBlur = 15;
+        ctx.beginPath(); ctx.arc(star.x, star.y, star.r+2, 0, Math.PI*2); ctx.stroke();
+        ctx.fillStyle = '#000'; ctx.shadowBlur = 0; ctx.beginPath(); ctx.arc(star.x, star.y, star.r, 0, Math.PI*2); ctx.fill();
+      } 
+      else if(star.type === 'PULSAR') {
+        // Pulsar Core
+        ctx.fillStyle = '#ffffff'; ctx.shadowColor = '#3498db'; ctx.shadowBlur = 40;
+        ctx.beginPath(); ctx.arc(star.x, star.y, star.r, 0, Math.PI*2); ctx.fill();
+        // Rotation Beams
+        ctx.save(); ctx.translate(star.x, star.y); ctx.rotate(time * star.rotSpeed);
+        const beamGrd = ctx.createLinearGradient(0, 0, 1500, 0);
+        beamGrd.addColorStop(0, 'rgba(52, 152, 219, 0.8)'); beamGrd.addColorStop(1, 'transparent');
+        ctx.fillStyle = beamGrd; ctx.beginPath(); ctx.moveTo(0,-15); ctx.lineTo(1500,-150); ctx.lineTo(1500,150); ctx.lineTo(0,15); ctx.fill();
+        ctx.rotate(Math.PI); ctx.beginPath(); ctx.moveTo(0,-15); ctx.lineTo(1500,-150); ctx.lineTo(1500,150); ctx.lineTo(0,15); ctx.fill();
+        ctx.restore();
+        ctx.fillStyle='#fff'; ctx.font='700 30px "Chakra Petch"'; ctx.textAlign='center'; ctx.fillText('PULSAR', star.x, star.y-100);
+      }
+      else {
+        const grd = ctx.createRadialGradient(star.x, star.y, star.r, star.x, star.y, star.r*3);
+        grd.addColorStop(0, star.col1); grd.addColorStop(0.3, star.col2); grd.addColorStop(1, 'transparent');
+        ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(star.x, star.y, star.r*3, 0, Math.PI*2); ctx.fill();
+      }
+    }
+
+    // Render Planets & Moons
+    for (let p of Universe.planets) {
+      if(p.hasRing) {
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.ringAngle);
+        ctx.strokeStyle = 'rgba(236, 240, 241, 0.3)'; ctx.lineWidth = 30;
+        ctx.beginPath(); ctx.ellipse(0, 0, p.ringRadX, p.ringRadY, 0, 0, Math.PI*2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(189, 195, 199, 0.5)'; ctx.lineWidth = 8;
+        ctx.beginPath(); ctx.ellipse(0, 0, p.ringRadX+20, p.ringRadY+5, 0, 0, Math.PI*2); ctx.stroke();
+        ctx.restore();
+      }
+      
+      if(p.isShattered) {
+        ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x-10, p.y-15, p.r*0.6, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(p.x+20, p.y+10, p.r*0.5, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.font='600 24px "Chakra Petch"'; ctx.textAlign='center'; ctx.fillText('SHATTERED CORE', p.x, p.y-100);
+      } else {
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r+40, 0, Math.PI*2); ctx.fillStyle = p.glow; ctx.fill();
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI*2); ctx.fillStyle = p.col; ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.font='600 24px "Chakra Petch"'; ctx.textAlign='center'; ctx.fillText(p.name, p.x, p.y-p.r-40);
+      }
+
+      // Moons
+      for(let m of p.moons) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.05)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(p.x, p.y, m.dist, 0, Math.PI*2); ctx.stroke(); // Orbit Line
+        ctx.beginPath(); ctx.arc(m.absX, m.absY, m.r, 0, Math.PI*2); ctx.fillStyle = m.col; ctx.fill();
+      }
+    }
+
+    if(!PhysicsEngine.isDead()){
+      ctx.save(); ctx.translate(ship.x, ship.y); ctx.rotate(ship.angle);
+      ctx.shadowColor = 'rgba(143,216,255,0.6)'; ctx.shadowBlur = 10;
+      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#8fd8ff'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(-14, 11); ctx.lineTo(-8, 0); ctx.lineTo(-14, -11); ctx.closePath(); ctx.fill(); ctx.stroke();
+      if(InputHandler.state.thrust){ ctx.fillStyle='#8fd8ff'; ctx.beginPath(); ctx.moveTo(-10,4); ctx.lineTo(-24-Math.random()*10,0); ctx.lineTo(-10,-4); ctx.closePath(); ctx.fill(); }
+      ctx.restore(); 
+    }
+    ctx.restore(); 
+    let flash = PhysicsEngine.getFlash();
+    if(flash > 0){ ctx.setTransform(1,0,0,1,0,0); ctx.fillStyle=`rgba(255,0,0,${flash})`; ctx.fillRect(0,0,W,H); }
+  }
+  return { init:resize, resize, render, setZoom, getZoom };
+})();
+
+(() => {
+  const FIXED_DELTA = 1/120; const MAX_ACCUMULATOR = 0.1; let accumulator = 0; let lastTime = performance.now();
+  const elFps = document.getElementById('tFps'), elPos = document.getElementById('tPos'), elVel = document.getElementById('tVel'), elGrav = document.getElementById('tGrav'), elZoom = document.getElementById('tZoom');
+  let frameCount = 0, lastTele = performance.now();
+  function init() {
+    InputHandler.init(); WorldRenderer.init(); window.addEventListener('resize', WorldRenderer.resize); window.addEventListener('orientationchange', () => setTimeout(WorldRenderer.resize, 100));
+    document.getElementById('btnZoomIn').addEventListener('click', () => WorldRenderer.setZoom(WorldRenderer.getZoom()*1.25));
+    document.getElementById('btnZoomOut').addEventListener('click', () => WorldRenderer.setZoom(WorldRenderer.getZoom()*0.8));
+    document.getElementById('btnZoomReset').addEventListener('click', () => WorldRenderer.setZoom(1.0));
+    const devMenu = document.getElementById('devMenu'); document.getElementById('devToggle').addEventListener('click', () => devMenu.classList.toggle('open'));
+    document.querySelectorAll('.tp-btn[data-x]').forEach(btn => {
+      btn.addEventListener('click', (e) => { PhysicsEngine.ship.x = parseFloat(e.target.dataset.x); PhysicsEngine.ship.y = parseFloat(e.target.dataset.y); PhysicsEngine.ship.vx = 0; PhysicsEngine.ship.vy = 0; devMenu.classList.remove('open'); });
+    });
+    requestAnimationFrame(mainLoop);
+  }
+  function mainLoop(now) {
+    let frameTime = (now - lastTime)/1000; lastTime = now;
+    if(frameTime > MAX_ACCUMULATOR) frameTime = MAX_ACCUMULATOR;
+    accumulator += frameTime;
+    while(accumulator >= FIXED_DELTA){ PhysicsEngine.update(FIXED_DELTA); accumulator -= FIXED_DELTA; }
+    WorldRenderer.render(PhysicsEngine.ship, frameTime);
+    frameCount++;
+    if(now - lastTele >= 100){
+      elFps.textContent = Math.round((frameCount*1000)/(now - lastTele)); const s = PhysicsEngine.ship; elPos.textContent = `${Math.round(s.x)}, ${Math.round(s.y)}`;
+      elVel.textContent = (Math.hypot(s.vx, s.vy)*0.01).toFixed(2); const g = PhysicsEngine.getGForce(); elGrav.textContent = (g/10).toFixed(2);
+      if(g > 20) elGrav.className = 'warn'; else elGrav.className = ''; elZoom.textContent = WorldRenderer.getZoom().toFixed(2);
+      frameCount = 0; lastTele = now;
+    }
+    requestAnimationFrame(mainLoop);
+  }
+  init();
+})();
+</script>
+</body>
+</html>
+
